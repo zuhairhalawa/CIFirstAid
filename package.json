@@ -1,6 +1,6 @@
 {
   "name": "@zuhairhalawa/ci-first-aid",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Evidence-first GitHub Actions failure diagnosis CLI: turns huge CI logs into a concise, actionable root cause.",
   "license": "MIT",
   "author": "zuhairhalawa",

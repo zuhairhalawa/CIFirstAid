@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+Security release: upgrade from 0.1.0. No change to commands, options, exit codes or the JSON schema.
+
 ### Security
 
 - Control characters, Unicode bidirectional controls and invisible format characters that come from logs, workflow,

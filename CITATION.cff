@@ -12,8 +12,8 @@ authors:
 repository-code: "https://github.com/zuhairhalawa/CIFirstAid"
 url: "https://github.com/zuhairhalawa/CIFirstAid"
 license: MIT
-version: 0.1.0
-date-released: "2026-10-26"
+version: 0.1.1
+date-released: "2026-12-16"
 keywords:
   - continuous integration
   - GitHub Actions
