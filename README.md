@@ -200,6 +200,13 @@ npm run build
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a detector.
 
+## Contributing and security
+
+- How to report a wrong or missing diagnosis, what a pull request needs and the testing policy:
+  [CONTRIBUTING.md](CONTRIBUTING.md). Changes to detection or output need a test.
+- Security problems in CIFirstAid itself: [SECURITY.md](SECURITY.md). Please do not open a public issue.
+- Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 MIT
