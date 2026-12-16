@@ -8,16 +8,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
-- Control characters and Unicode bidirectional overrides that come from logs, workflow, job and step names, run titles
-  or API error messages are shown as `\uXXXX` in the text report and in error messages instead of being sent to the
-  terminal. Before, `ESC c` (full terminal reset), `ESC 7`/`ESC 8`, 8-bit C1 controls such as U+009B, BEL, backspace
-  and bidirectional overrides could reach the terminal, and names, titles and API messages were not filtered at all.
-  JSON output escapes DEL, C1 and bidirectional characters, which `JSON.stringify` leaves raw; the parsed data is
-  unchanged.
+- Control characters, Unicode bidirectional controls and invisible format characters that come from logs, workflow,
+  job and step names, run titles or API error messages are shown as `\uXXXX` in the text report and in error messages
+  instead of being sent to the terminal. Before, `ESC c` (full terminal reset), `ESC 7`/`ESC 8`, 8-bit C1 controls
+  such as U+009B (CSI) and U+009D (OSC), BEL, backspace, bidirectional overrides and zero-width characters could reach
+  the terminal from logs, and names, titles and API messages were not filtered at all, so they could carry any escape
+  sequence (OSC 8 hyperlinks, OSC 52 clipboard writes, window titles, cursor movement) and line breaks. JSON output
+  escapes DEL, C1, separator and format characters, which `JSON.stringify` leaves raw; the parsed data is unchanged.
+- When CIFirstAid runs in a GitHub Actions step, its output can no longer issue workflow commands to the runner. Before,
+  a workflow name or run URL starting with `::`, a name containing a line break followed by `::`, or `##[` anywhere in
+  a log line, name, title or API message (text, JSON and error output) could make the runner run commands such as
+  `set-output`, `add-mask`, `error` or `stop-commands` in that step. `##[` is now written as `##\u005b`, and a line
+  that starts with `::` gets its first colon as `\u003a`.
 
 ### Added
 
-- `sanitizeForTerminal` and `escapeJsonForTerminal` are exported for programmatic use.
+- `sanitizeForTerminal`, `escapeJsonForTerminal` and `neutralizeWorkflowCommands` are exported for programmatic use.
 - `npm run coverage` (vitest with the v8 provider). Coverage is reported in CI, not gated.
 - CI also runs on Node.js 26 and runs `npm audit`; CodeQL and OpenSSF Scorecard workflows; Dependabot updates for npm
   and GitHub Actions. Workflow actions are pinned to commit SHAs.

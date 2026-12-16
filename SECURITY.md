@@ -27,7 +27,8 @@ Report these privately:
 - An input (a log, a run URL, a repository name, a host name, an API response) makes CIFirstAid run a command, read or
   write a file it was not asked to, or contact a host the user did not choose.
 - Text from a log, a job or step name, a run title or an API response reaches the terminal as active control
-  characters or escape sequences.
+  characters or escape sequences, or reaches the GitHub Actions runner as a workflow command when CIFirstAid runs in a
+  workflow step.
 - A crafted log or API response makes CIFirstAid hang or exhaust memory in a way a normal large log would not.
 
 These are ordinary bugs. Please open a normal issue for them:
