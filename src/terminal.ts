@@ -11,12 +11,14 @@
  * is harmless and common in logs.
  */
 
-// C0 controls except tab, DEL, C1 controls, and the bidirectional marks, embeddings, overrides and isolates.
-const UNSAFE_TEXT = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+// C0 controls except tab, DEL, C1 controls, and every Unicode Bidi_Control character: the bidirectional
+// marks (U+061C, U+200E, U+200F), embeddings, overrides and isolates. Written as escapes on purpose: the
+// raw characters are invisible in editors and diffs.
+const UNSAFE_TEXT = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 // JSON.stringify already escapes U+0000 to U+001F. It leaves DEL, C1 controls and bidirectional
 // controls as raw characters, which a terminal still acts on when the JSON is printed.
-const UNSAFE_IN_JSON = /[\u007f-\u009f‎‏‪-‮⁦-⁩]/g;
+const UNSAFE_IN_JSON = /[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 const visible = (c: string): string => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0');
 

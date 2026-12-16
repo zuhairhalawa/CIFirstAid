@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { main, type IO } from '../src/cli.js';
 import { GitHubClient } from '../src/github.js';
@@ -10,11 +11,13 @@ const BS = '\u0008';
 const C1_CSI = '\u009b';
 const C1_OSC = '\u009d';
 const C1_ST = '\u009c';
-const RLO = '‮';
-const LRI = '⁦';
+const RLO = '\u202e';
+const LRI = '\u2066';
 
 /** Every character a terminal acts on, except ESC [ ... m colour codes this tool emits itself. */
-const ACTIVE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+const ACTIVE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+/** The Unicode Bidi_Control characters. */
+const BIDI_CONTROLS = [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069].map((c) => String.fromCharCode(c));
 const withoutOwnColours = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, '');
 
 /** Text printed by a hostile test in a fork's pull request: reset the terminal, clear it via C1 CSI, set the title via C1 OSC, hide text with backspaces, reverse the line. */
@@ -68,6 +71,14 @@ describe('sanitizeForTerminal', () => {
     expect(sanitizeForTerminal('a' + C1_CSI + '2Jb')).toBe('a\\u009b2Jb');
     expect(sanitizeForTerminal('a' + RLO + 'b' + LRI)).toBe('a\\u202eb\\u2066');
     expect(ACTIVE.test(sanitizeForTerminal(HOSTILE))).toBe(false);
+  });
+
+  it('replaces every bidirectional control character, in text and in JSON', () => {
+    for (const c of BIDI_CONTROLS) {
+      const visible = '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0');
+      expect(sanitizeForTerminal('a' + c + 'b')).toBe('a' + visible + 'b');
+      expect(escapeJsonForTerminal(JSON.stringify('a' + c + 'b'))).toBe('"a' + visible + 'b"');
+    }
   });
 });
 
@@ -134,5 +145,21 @@ describe('output never lets scanned text control the terminal', () => {
     expect(t.err()).toContain('Access denied (403)');
     expect(t.err()).toContain('Nope \\u001bc');
     expect(ACTIVE.test(t.err())).toBe(false);
+  });
+});
+
+describe('source files', () => {
+  it('contain no raw C1 control or bidirectional control characters', () => {
+    // Such characters are invisible in editors and diffs, and GitHub flags files that contain them.
+    const UNSEEN = /[\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+    const offenders: string[] = [];
+    for (const dir of ['src', 'test']) {
+      for (const name of readdirSync(new URL('../' + dir + '/', import.meta.url))) {
+        if (!name.endsWith('.ts')) continue;
+        const text = readFileSync(new URL('../' + dir + '/' + name, import.meta.url), 'utf8');
+        if (UNSEEN.test(text)) offenders.push(dir + '/' + name);
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });
