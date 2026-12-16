@@ -76,7 +76,7 @@ CIFirstAid adds:
 
 - **Root-cause ranking.** Specific signatures (`npm ci` lockfile drift, `TS2307`, `Resource not accessible by integration`...) outrank generic wrappers (`exit code 1`, `ELIFECYCLE`). Consequences are demoted.
 - **Failure-window awareness.** Output printed by earlier, successful steps (retried network blips, harmless warnings) is demoted; lines near runner-flagged `##[error]` annotations are promoted.
-- **Evidence with line numbers**, secrets redacted.
+- **Evidence with line numbers**, secrets redacted. Control characters and bidirectional overrides from logs, names and API messages are shown as `\uXXXX`, so a log cannot drive your terminal.
 - **No-false-trail parsing.** Script source echoed by the runner (`echo "Permission denied"`), `##[warning]` lines and `env:` dumps never count as evidence.
 - **Offline analysis** of any saved log; **read-only** API access for runs.
 - **Machine-readable output** (`--json`).

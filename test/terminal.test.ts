@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { main, type IO } from '../src/cli.js';
+import { GitHubClient } from '../src/github.js';
+import { escapeJsonForTerminal, sanitizeForTerminal } from '../src/terminal.js';
+import { ESC, ghLog } from './helpers.js';
+
+// Characters are written as escapes so this file itself contains no raw control or bidi characters.
+const BEL = '\u0007';
+const BS = '\u0008';
+const C1_CSI = '\u009b';
+const C1_OSC = '\u009d';
+const C1_ST = '\u009c';
+const RLO = '‮';
+const LRI = '⁦';
+
+/** Every character a terminal acts on, except ESC [ ... m colour codes this tool emits itself. */
+const ACTIVE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+const withoutOwnColours = (s: string) => s.replace(/\u001b\[[0-9;]*m/g, '');
+
+/** Text printed by a hostile test in a fork's pull request: reset the terminal, clear it via C1 CSI, set the title via C1 OSC, hide text with backspaces, reverse the line. */
+const HOSTILE = ESC + 'c' + C1_CSI + '2J' + C1_OSC + '0;owned' + C1_ST + BEL + 'abc' + BS + BS + BS + RLO + 'gnp.eciovni' + LRI;
+
+function makeIO(over: Partial<IO> = {}, stdin = '') {
+  const out: string[] = [];
+  const err: string[] = [];
+  const io: IO = {
+    out: (s) => void out.push(s),
+    err: (s) => void err.push(s),
+    readStdin: async () => Buffer.from(stdin, 'utf8'),
+    color: false,
+    env: {},
+    ...over,
+  };
+  return { io, out: () => out.join(''), err: () => err.join('') };
+}
+
+function fakeClient(routes: Record<string, () => Response>): GitHubClient {
+  const impl = (async (input: string | URL | Request) => {
+    const u = new URL(String(input));
+    const h = routes[u.host + u.pathname];
+    return h ? h() : new Response('{"message":"Not Found"}', { status: 404 });
+  }) as typeof fetch;
+  return new GitHubClient({ baseUrl: 'https://api.github.com', token: 't', fetchImpl: impl, retries: 0 });
+}
+
+const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s });
+const P = 'api.github.com/repos/o/r';
+const TS_LINE = "src/a.ts(10,5): error TS2322: Type 'string' is not assignable to type 'number'. " + HOSTILE;
+const hostileRoutes = {
+  [P + '/actions/runs/77']: () =>
+    j({ id: 77, name: 'CI ' + HOSTILE, display_title: 'Fix ' + HOSTILE, status: 'completed', conclusion: 'failure', run_attempt: 1, html_url: 'https://github.com/o/r/actions/runs/77', head_branch: 'main', head_sha: 'abcdef123' }),
+  [P + '/actions/runs/77/attempts/1/jobs']: () =>
+    j({ total_count: 1, jobs: [{ id: 5, name: 'build ' + HOSTILE, status: 'completed', conclusion: 'failure', steps: [{ name: 'Run tests ' + HOSTILE, number: 1, status: 'completed', conclusion: 'failure' }] }] }),
+  [P + '/actions/jobs/5/logs']: () => new Response(ghLog([TS_LINE], { annotation: 'Process completed with exit code 2.' })),
+};
+
+describe('sanitizeForTerminal', () => {
+  it('leaves ordinary text, tabs and non-ASCII letters untouched', () => {
+    const text = "  L42  expect(received).toBe(expected)\t// naïve 文档 ✓ — Résumé";
+    expect(sanitizeForTerminal(text)).toBe(text);
+  });
+
+  it('replaces control and bidirectional characters with a visible form', () => {
+    expect(sanitizeForTerminal('a' + ESC + 'cb')).toBe('a\\u001bcb');
+    expect(sanitizeForTerminal('a' + BEL + 'b')).toBe('a\\u0007b');
+    expect(sanitizeForTerminal('a' + BS + 'b')).toBe('a\\u0008b');
+    expect(sanitizeForTerminal('a\r\nb')).toBe('a\\u000d\\u000ab');
+    expect(sanitizeForTerminal('a' + C1_CSI + '2Jb')).toBe('a\\u009b2Jb');
+    expect(sanitizeForTerminal('a' + RLO + 'b' + LRI)).toBe('a\\u202eb\\u2066');
+    expect(ACTIVE.test(sanitizeForTerminal(HOSTILE))).toBe(false);
+  });
+});
+
+describe('escapeJsonForTerminal', () => {
+  it('escapes the characters JSON.stringify leaves raw, and the data round-trips unchanged', () => {
+    const data = { text: HOSTILE, nested: [C1_CSI + 'x', 'plain'] };
+    const raw = JSON.stringify(data);
+    expect(raw).toContain(C1_CSI); // JSON.stringify keeps C1 controls raw
+    const safe = escapeJsonForTerminal(raw);
+    expect(ACTIVE.test(safe)).toBe(false);
+    expect(JSON.parse(safe)).toEqual(data);
+  });
+});
+
+describe('output never lets scanned text control the terminal', () => {
+  it('analyze: log evidence with control sequences is printed inert', async () => {
+    const t = makeIO({}, ghLog([TS_LINE], { annotation: 'Process completed with exit code 2.' }));
+    expect(await main(['analyze', '-'], t.io)).toBe(0);
+    const out = t.out();
+    expect(out).toContain('TypeScript compilation failed');
+    expect(ACTIVE.test(out)).toBe(false);
+    expect(out).toContain('\\u001bc\\u009b2J\\u009d0;owned\\u009c\\u0007abc\\u0008\\u0008\\u0008\\u202egnp.eciovni\\u2066');
+  });
+
+  it('analyze with colour: only the tool\'s own colour codes remain', async () => {
+    const t = makeIO({ color: true }, ghLog([TS_LINE], { annotation: 'Process completed with exit code 2.' }));
+    expect(await main(['analyze', '-'], t.io)).toBe(0);
+    expect(t.out()).toContain(ESC + '[1m'); // colour is still on
+    expect(ACTIVE.test(withoutOwnColours(t.out()))).toBe(false);
+  });
+
+  it('analyze --json: valid JSON, no raw control characters, same data', async () => {
+    const t = makeIO({}, ghLog([TS_LINE], { annotation: 'Process completed with exit code 2.' }));
+    expect(await main(['analyze', '-', '--json'], t.io)).toBe(0);
+    expect(ACTIVE.test(t.out())).toBe(false);
+    const doc = JSON.parse(t.out());
+    expect(doc.diagnosis.primary.evidence[0].text).toContain(C1_CSI + '2J');
+    expect(doc.diagnosis.primary.evidence[0].text).toContain(RLO);
+  });
+
+  it('run: run title, workflow, job and step names and log evidence are printed inert', async () => {
+    const t = makeIO({ color: true, makeClient: () => fakeClient(hostileRoutes) });
+    expect(await main(['run', '77', '--repo', 'o/r'], t.io)).toBe(0);
+    const out = withoutOwnColours(t.out());
+    expect(out).toContain('Fix \\u001bc');
+    expect(out).toContain('Job: build \\u001bc');
+    expect(out).toContain('Failed step: Run tests \\u001bc');
+    expect(out).toContain('TypeScript compilation failed');
+    expect(ACTIVE.test(out)).toBe(false);
+  });
+
+  it('run --json: no raw control characters, and the names survive a round trip', async () => {
+    const t = makeIO({ makeClient: () => fakeClient(hostileRoutes) });
+    expect(await main(['run', '77', '--repo', 'o/r', '--json'], t.io)).toBe(0);
+    expect(ACTIVE.test(t.out())).toBe(false);
+    const doc = JSON.parse(t.out());
+    expect(doc.run.jobs[0].name).toBe('build ' + HOSTILE);
+    expect(doc.run.title).toBe('Fix ' + HOSTILE);
+  });
+
+  it('run: an API error message from the server is printed inert', async () => {
+    const t = makeIO({ makeClient: () => fakeClient({ [P + '/actions/runs/77']: () => j({ message: 'Nope ' + HOSTILE }, 403) }) });
+    expect(await main(['run', '77', '--repo', 'o/r'], t.io)).toBe(1);
+    expect(t.err()).toContain('Access denied (403)');
+    expect(t.err()).toContain('Nope \\u001bc');
+    expect(ACTIVE.test(t.err())).toBe(false);
+  });
+});
