@@ -1,7 +1,7 @@
 import type { Diagnosis, Finding } from './types.js';
 import type { JobReport, RunReport } from './run.js';
 import { redact } from './redact.js';
-import { escapeJsonForTerminal, sanitizeForTerminal as t } from './terminal.js';
+import { escapeJsonForTerminal, neutralizeWorkflowCommands, sanitizeForTerminal as t } from './terminal.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -78,7 +78,7 @@ export function renderLocalText(d: Diagnosis, source: string, o: RenderOptions):
   out.push(...renderDiagnosisBlock(d, o));
   out.push('');
   out.push(paint(o.color, '2', 'Log: ' + statsLine(d)));
-  return out.join('\n') + '\n';
+  return neutralizeWorkflowCommands(out.join('\n')) + '\n';
 }
 
 function renderJob(j: JobReport, o: RenderOptions): string[] {
@@ -105,7 +105,7 @@ export function renderRunText(r: RunReport, o: RenderOptions): string {
     out.push('-'.repeat(60));
     out.push(...renderJob(j, o));
   }
-  return out.join('\n') + '\n';
+  return neutralizeWorkflowCommands(out.join('\n')) + '\n';
 }
 
 function cleanFinding(f: Finding): Finding {

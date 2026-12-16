@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { main, type IO } from '../src/cli.js';
 import { GitHubClient } from '../src/github.js';
-import { escapeJsonForTerminal, sanitizeForTerminal } from '../src/terminal.js';
+import { escapeJsonForTerminal, neutralizeWorkflowCommands, sanitizeForTerminal } from '../src/terminal.js';
 import { ESC, ghLog } from './helpers.js';
 
 // Characters are written as escapes so this file itself contains no raw control or bidi characters.
@@ -82,6 +82,44 @@ describe('sanitizeForTerminal', () => {
   });
 });
 
+describe('invisible characters and workflow commands', () => {
+  it('replaces zero-width and other invisible format characters, and the line and paragraph separators', () => {
+    expect(sanitizeForTerminal('a\u200bb\u200cc\u200dd\u2060e\ufeff')).toBe('a\\u200bb\\u200cc\\u200dd\\u2060e\\ufeff');
+    expect(sanitizeForTerminal('pass\u00adword\u180e')).toBe('pass\\u00adword\\u180e');
+    expect(sanitizeForTerminal('one\u2028two\u2029three')).toBe('one\\u2028two\\u2029three');
+    // A tag character outside the BMP becomes a surrogate pair, the form JSON uses too.
+    expect(sanitizeForTerminal('tag\udb40\udc41')).toBe('tag\\udb40\\udc41');
+  });
+
+  it('keeps emoji that use a variation selector intact', () => {
+    const warning = '\u26a0\ufe0f deprecated';
+    expect(sanitizeForTerminal(warning)).toBe(warning);
+  });
+
+  it('escapes the same characters in JSON, and the data round-trips unchanged', () => {
+    const data = { text: 'a\u200bb\u2028c\udb40\udc41d ##[set-output name=x;]y', list: ['\ufeff', '##[add-mask]z'] };
+    const safe = escapeJsonForTerminal(JSON.stringify(data, null, 2));
+    expect(safe).not.toMatch(/[\u2028\u2029\p{Cf}]/u);
+    expect(safe).not.toContain('##[');
+    expect(JSON.parse(safe)).toEqual(data);
+  });
+
+  it('defuses workflow commands at the start of a line and the legacy form anywhere', () => {
+    expect(sanitizeForTerminal('::set-output name=x::y')).toBe('\\u003a:set-output name=x::y');
+    expect(sanitizeForTerminal('  ::add-mask::z')).toBe('  \\u003a:add-mask::z');
+    expect(sanitizeForTerminal('see ##[error]fake')).toBe('see ##\\u005berror]fake');
+    expect(neutralizeWorkflowCommands('ok\n::error::x\r\n\t::warning::y\r\u00a0::notice::z')).toBe('ok\n\\u003a:error::x\r\n\t\\u003a:warning::y\r\u00a0\\u003a:notice::z');
+    expect(neutralizeWorkflowCommands('\u001b[1m::debug::x\u001b[0m')).toBe('\u001b[1m\\u003a:debug::x\u001b[0m');
+  });
+
+  it('leaves "::" inside a line alone, and is idempotent', () => {
+    const text = 'std::vector<int> failed\nlistening on [::1]:8080\nerror TS2322: a::b';
+    expect(neutralizeWorkflowCommands(text)).toBe(text);
+    const once = neutralizeWorkflowCommands('::set-output name=x::y ##[add-mask]z');
+    expect(neutralizeWorkflowCommands(once)).toBe(once);
+  });
+});
+
 describe('escapeJsonForTerminal', () => {
   it('escapes the characters JSON.stringify leaves raw, and the data round-trips unchanged', () => {
     const data = { text: HOSTILE, nested: [C1_CSI + 'x', 'plain'] };
@@ -149,9 +187,9 @@ describe('output never lets scanned text control the terminal', () => {
 });
 
 describe('source files', () => {
-  it('contain no raw C1 control or bidirectional control characters', () => {
+  it('contain no raw C1 control, separator or format character (bidirectional, zero-width, tag)', () => {
     // Such characters are invisible in editors and diffs, and GitHub flags files that contain them.
-    const UNSEEN = /[\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+    const UNSEEN = /[\u0080-\u009f\u2028\u2029\p{Cf}]/u;
     const offenders: string[] = [];
     for (const dir of ['src', 'test']) {
       for (const name of readdirSync(new URL('../' + dir + '/', import.meta.url))) {
