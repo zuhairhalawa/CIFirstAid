@@ -17,7 +17,7 @@ import {
   type RepoRef,
 } from './github.js';
 import { diagnoseRun } from './run.js';
-import { sanitizeForTerminal } from './terminal.js';
+import { neutralizeWorkflowCommands, sanitizeForTerminal } from './terminal.js';
 
 export function getVersion(): string {
   try {
@@ -189,6 +189,10 @@ async function cmdRun(args: string[], values: Record<string, string | boolean | 
 }
 
 export async function main(argv: string[], io: IO): Promise<number> {
+  // Every message passes through here, so no output path can hand a workflow command to the GitHub Actions
+  // runner when CIFirstAid runs in a workflow step. The renderers already did this for reports.
+  const raw = io;
+  io = { ...io, out: (s) => raw.out(neutralizeWorkflowCommands(s)), err: (s) => raw.err(neutralizeWorkflowCommands(s)) };
   let parsed;
   try {
     parsed = parseArgs({
@@ -266,7 +270,7 @@ if (isEntrypoint()) {
       process.exitCode = code;
     },
     (e: unknown) => {
-      process.stderr.write('Fatal: ' + (e instanceof Error ? e.message : String(e)) + '\n');
+      process.stderr.write('Fatal: ' + sanitizeForTerminal(e instanceof Error ? e.message : String(e)) + '\n');
       process.exitCode = 1;
     },
   );
