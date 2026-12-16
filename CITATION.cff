@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: CIFirstAid
+abstract: >-
+  Command-line tool that diagnoses failed GitHub Actions runs. It reads a job log, or fetches a run's
+  failed job logs with read-only API requests, ranks known failure signatures and reports the most
+  likely root cause with the log lines that support it.
+authors:
+  - family-names: Halawa
+    given-names: Zuhair
+repository-code: "https://github.com/zuhairhalawa/CIFirstAid"
+url: "https://github.com/zuhairhalawa/CIFirstAid"
+license: MIT
+version: 0.1.0
+date-released: "2026-10-26"
+keywords:
+  - continuous integration
+  - GitHub Actions
+  - log analysis
+  - command-line tool
+  - TypeScript
