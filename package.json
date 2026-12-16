@@ -23,6 +23,7 @@
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "verify:package": "node scripts/verify-package.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
@@ -47,6 +48,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
+    "@vitest/coverage-v8": "4.1.12",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
