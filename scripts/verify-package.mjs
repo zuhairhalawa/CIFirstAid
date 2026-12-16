@@ -14,7 +14,16 @@ const tmp = mkdtempSync(join(tmpdir(), 'cifa-verify-'));
 const proj = join(tmp, 'proj');
 let failures = 0;
 
-const q = (s) => '"' + String(s).replace(/"/g, '\\"') + '"';
+// Quotes one argument for the shell spawnSync starts: cmd.exe on Windows, /bin/sh elsewhere. The arguments are this
+// script's own temporary paths and fixed flags, but they are quoted completely anyway: single quotes for /bin/sh,
+// where nothing inside them is special; double quotes for cmd.exe, which cannot escape a quote, percent sign or line
+// break inside them, so a value with one of those is refused.
+const q = (value) => {
+  const s = String(value);
+  if (!isWin) return "'" + s.split("'").join("'\\''") + "'";
+  if (/["%\r\n]/.test(s)) throw new Error('cannot quote for cmd.exe: ' + JSON.stringify(s));
+  return '"' + s + '"';
+};
 
 function sh(cmd, cwd) {
   const r = spawnSync(cmd, { shell: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });

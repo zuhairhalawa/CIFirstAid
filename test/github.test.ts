@@ -220,7 +220,9 @@ describe('diagnoseRun', () => {
     expect(report.primary).not.toBeNull();
     expect(m.calls.every((x) => x.method === 'GET')).toBe(true);
     // The token must never be sent to the blob host.
-    expect(m.calls.filter((x) => x.url.includes('blob.example.net')).every((x) => x.headers['Authorization'] === undefined)).toBe(true);
+    const toBlob = m.calls.filter((x) => new URL(x.url).host === 'blob.example.net');
+    expect(toBlob.length).toBeGreaterThan(0);
+    expect(toBlob.every((x) => x.headers['Authorization'] === undefined)).toBe(true);
   });
 
   it('uses the requested rerun attempt and notes earlier attempts', async () => {
