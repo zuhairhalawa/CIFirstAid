@@ -12,6 +12,9 @@ Security release: upgrade from 0.1.0. No change to commands, options, exit codes
 
 ### Security
 
+- Fixes [GHSA-mh4w-2cxq-xwhv](https://github.com/zuhairhalawa/CIFirstAid/security/advisories/GHSA-mh4w-2cxq-xwhv)
+  (medium): control sequences and GitHub Actions workflow commands from CI logs and run metadata reached the output.
+  Affects 0.1.0.
 - Control characters, Unicode bidirectional controls and invisible format characters that come from logs, workflow,
   job and step names, run titles or API error messages are shown as `\uXXXX` in the text report and in error messages
   instead of being sent to the terminal. Before, `ESC c` (full terminal reset), `ESC 7`/`ESC 8`, 8-bit C1 controls
