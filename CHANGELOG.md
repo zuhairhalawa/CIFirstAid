@@ -9,11 +9,12 @@ All notable changes to this project are documented here. The format follows
 ## [0.1.1] - 2026-12-16
 
 Security release: upgrade from 0.1.0. No change to commands, options, exit codes or the JSON schema.
-Advisory: [GHSA-mh4w-2cxq-xwhv](https://github.com/zuhairhalawa/CIFirstAid/security/advisories/GHSA-mh4w-2cxq-xwhv)
-(published after this release, so the release notes link to the Security tab instead).
 
 ### Security
 
+- Fixes [GHSA-mh4w-2cxq-xwhv](https://github.com/zuhairhalawa/CIFirstAid/security/advisories/GHSA-mh4w-2cxq-xwhv)
+  (medium): control sequences and GitHub Actions workflow commands from CI logs and run metadata reached the output.
+  Affects 0.1.0.
 - Control characters, Unicode bidirectional controls and invisible format characters that come from logs, workflow,
   job and step names, run titles or API error messages are shown as `\uXXXX` in the text report and in error messages
   instead of being sent to the terminal. Before, `ESC c` (full terminal reset), `ESC 7`/`ESC 8`, 8-bit C1 controls
