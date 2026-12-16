@@ -17,6 +17,7 @@ import {
   type RepoRef,
 } from './github.js';
 import { diagnoseRun } from './run.js';
+import { neutralizeWorkflowCommands, sanitizeForTerminal } from './terminal.js';
 
 export function getVersion(): string {
   try {
@@ -119,7 +120,7 @@ async function cmdAnalyze(args: string[], values: Record<string, string | boolea
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       const why = code === 'ENOENT' ? 'file not found' : code === 'EISDIR' ? 'it is a directory' : code === 'EACCES' ? 'permission denied' : String(e);
-      io.err('Cannot read "' + target + '": ' + why + '.\n');
+      io.err(sanitizeForTerminal('Cannot read "' + target + '": ' + why + '.') + '\n');
       return 1;
     }
   }
@@ -179,7 +180,8 @@ async function cmdRun(args: string[], values: Record<string, string | boolean | 
     return 0;
   } catch (e) {
     if (e instanceof GitHubError) {
-      io.err('Error: ' + e.message + '\n' + (e.hint ? 'Hint: ' + e.hint + '\n' : ''));
+      // The message can quote an API response, and the host in a run URL is chosen by whoever wrote it.
+      io.err('Error: ' + sanitizeForTerminal(e.message) + '\n' + (e.hint ? 'Hint: ' + e.hint + '\n' : ''));
       return 1;
     }
     throw e;
@@ -187,6 +189,10 @@ async function cmdRun(args: string[], values: Record<string, string | boolean | 
 }
 
 export async function main(argv: string[], io: IO): Promise<number> {
+  // Every message passes through here, so no output path can hand a workflow command to the GitHub Actions
+  // runner when CIFirstAid runs in a workflow step. The renderers already did this for reports.
+  const raw = io;
+  io = { ...io, out: (s) => raw.out(neutralizeWorkflowCommands(s)), err: (s) => raw.err(neutralizeWorkflowCommands(s)) };
   let parsed;
   try {
     parsed = parseArgs({
@@ -206,7 +212,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
       },
     });
   } catch (e) {
-    io.err((e as Error).message + '\n\n' + HELP);
+    io.err(sanitizeForTerminal((e as Error).message) + '\n\n' + HELP);
     return 2;
   }
   const { values, positionals } = parsed;
@@ -226,10 +232,10 @@ export async function main(argv: string[], io: IO): Promise<number> {
     throw new UsageError('Unknown command "' + command + '".');
   } catch (e) {
     if (e instanceof UsageError) {
-      io.err('Error: ' + e.message + '\n\nRun "ci-first-aid --help" for usage.\n');
+      io.err('Error: ' + sanitizeForTerminal(e.message) + '\n\nRun "ci-first-aid --help" for usage.\n');
       return 2;
     }
-    io.err('Unexpected error: ' + (e instanceof Error ? e.message : String(e)) + '\n');
+    io.err('Unexpected error: ' + sanitizeForTerminal(e instanceof Error ? e.message : String(e)) + '\n');
     return 1;
   }
 }
@@ -264,7 +270,7 @@ if (isEntrypoint()) {
       process.exitCode = code;
     },
     (e: unknown) => {
-      process.stderr.write('Fatal: ' + (e instanceof Error ? e.message : String(e)) + '\n');
+      process.stderr.write('Fatal: ' + sanitizeForTerminal(e instanceof Error ? e.message : String(e)) + '\n');
       process.exitCode = 1;
     },
   );

@@ -1,6 +1,7 @@
 import type { Diagnosis, Finding } from './types.js';
 import type { JobReport, RunReport } from './run.js';
 import { redact } from './redact.js';
+import { escapeJsonForTerminal, neutralizeWorkflowCommands, sanitizeForTerminal as t } from './terminal.js';
 
 export const SCHEMA_VERSION = 1;
 
@@ -21,17 +22,17 @@ function confColor(c: Finding['confidence']): string {
 function renderFinding(f: Finding, o: RenderOptions, indent = ''): string[] {
   const out: string[] = [];
   const width = String(Math.max(...f.evidence.map((e) => e.line), 0)).length;
-  out.push(indent + paint(o.color, '1', f.title));
+  out.push(indent + paint(o.color, '1', t(f.title)));
   if (f.evidence.length > 0) {
     out.push(indent + paint(o.color, '2', 'Evidence:'));
     for (const e of f.evidence) {
-      out.push(indent + '  ' + paint(o.color, '2', 'L' + String(e.line).padStart(width, ' ')) + '  ' + e.text);
+      out.push(indent + '  ' + paint(o.color, '2', 'L' + String(e.line).padStart(width, ' ')) + '  ' + t(e.text));
     }
   }
-  out.push(indent + paint(o.color, '2', 'Why:') + ' ' + f.explanation);
+  out.push(indent + paint(o.color, '2', 'Why:') + ' ' + t(f.explanation));
   if (f.suggestions.length > 0) {
     out.push(indent + paint(o.color, '2', 'Try:'));
-    f.suggestions.forEach((s, i) => out.push(indent + '  ' + (i + 1) + '. ' + s));
+    f.suggestions.forEach((s, i) => out.push(indent + '  ' + (i + 1) + '. ' + t(s)));
   }
   return out;
 }
@@ -53,7 +54,7 @@ export function renderDiagnosisBlock(d: Diagnosis, o: RenderOptions, indent = ''
     out.push(indent + paint(o.color, '1', 'Also found') + ' (lower priority; may be consequences of the above):');
     for (const f of d.others) {
       const first = f.evidence[0];
-      out.push(indent + '  - [' + f.confidence + '] ' + f.title + (first ? '  (L' + first.line + ')' : ''));
+      out.push(indent + '  - [' + f.confidence + '] ' + t(f.title) + (first ? '  (L' + first.line + ')' : ''));
     }
   }
   return out;
@@ -72,19 +73,19 @@ function statsLine(d: Diagnosis): string {
 
 export function renderLocalText(d: Diagnosis, source: string, o: RenderOptions): string {
   const out: string[] = [];
-  out.push(paint(o.color, '1', 'CIFirstAid') + ' - ' + source);
+  out.push(paint(o.color, '1', 'CIFirstAid') + ' - ' + t(source));
   out.push('');
   out.push(...renderDiagnosisBlock(d, o));
   out.push('');
   out.push(paint(o.color, '2', 'Log: ' + statsLine(d)));
-  return out.join('\n') + '\n';
+  return neutralizeWorkflowCommands(out.join('\n')) + '\n';
 }
 
 function renderJob(j: JobReport, o: RenderOptions): string[] {
   const out: string[] = [];
-  out.push(paint(o.color, '1', 'Job: ' + j.name) + ' (' + (j.conclusion ?? j.status) + ')' + (j.url ? '  ' + j.url : ''));
-  if (j.failedSteps.length > 0) out.push('Failed step: ' + j.failedSteps.join(', '));
-  for (const n of j.notes) out.push(paint(o.color, '33', 'Note: ') + n);
+  out.push(paint(o.color, '1', 'Job: ' + t(j.name)) + ' (' + t(j.conclusion ?? j.status) + ')' + (j.url ? '  ' + t(j.url) : ''));
+  if (j.failedSteps.length > 0) out.push('Failed step: ' + t(j.failedSteps.join(', ')));
+  for (const n of j.notes) out.push(paint(o.color, '33', 'Note: ') + t(n));
   out.push('');
   if (j.diagnosis) out.push(...renderDiagnosisBlock(j.diagnosis, o, '  '));
   else out.push('  No diagnosis available for this job.');
@@ -93,18 +94,18 @@ function renderJob(j: JobReport, o: RenderOptions): string[] {
 
 export function renderRunText(r: RunReport, o: RenderOptions): string {
   const out: string[] = [];
-  out.push(paint(o.color, '1', 'CIFirstAid') + ' - ' + r.repo + ' run ' + r.runId + ' (attempt ' + r.attempt + ')');
-  out.push(r.workflowName + (r.title ? ': ' + r.title : '') + ' | ' + (r.conclusion ?? r.status) + (r.branch ? ' | ' + r.branch : '') + (r.sha ? ' @ ' + r.sha.slice(0, 7) : ''));
-  if (r.url) out.push(r.url);
-  for (const n of r.notes) out.push(paint(o.color, '33', 'Note: ') + n);
+  out.push(paint(o.color, '1', 'CIFirstAid') + ' - ' + t(r.repo + ' run ' + r.runId + ' (attempt ' + r.attempt + ')'));
+  out.push(t(r.workflowName + (r.title ? ': ' + r.title : '') + ' | ' + (r.conclusion ?? r.status) + (r.branch ? ' | ' + r.branch : '') + (r.sha ? ' @ ' + r.sha.slice(0, 7) : '')));
+  if (r.url) out.push(t(r.url));
+  for (const n of r.notes) out.push(paint(o.color, '33', 'Note: ') + t(n));
   out.push('');
-  out.push(paint(o.color, '1', 'Summary: ') + r.summary);
+  out.push(paint(o.color, '1', 'Summary: ') + t(r.summary));
   for (const j of r.jobs) {
     out.push('');
     out.push('-'.repeat(60));
     out.push(...renderJob(j, o));
   }
-  return out.join('\n') + '\n';
+  return neutralizeWorkflowCommands(out.join('\n')) + '\n';
 }
 
 function cleanFinding(f: Finding): Finding {
@@ -116,11 +117,11 @@ function cleanDiagnosis(d: Diagnosis): Diagnosis {
 }
 
 export function localJson(d: Diagnosis, source: string, version: string): string {
-  return JSON.stringify({ schemaVersion: SCHEMA_VERSION, tool: { name: 'ci-first-aid', version }, mode: 'analyze', source, diagnosis: cleanDiagnosis(d) }, null, 2) + '\n';
+  return escapeJsonForTerminal(JSON.stringify({ schemaVersion: SCHEMA_VERSION, tool: { name: 'ci-first-aid', version }, mode: 'analyze', source, diagnosis: cleanDiagnosis(d) }, null, 2)) + '\n';
 }
 
 export function runJson(r: RunReport, version: string): string {
   const jobs = r.jobs.map((j) => ({ ...j, diagnosis: j.diagnosis ? cleanDiagnosis(j.diagnosis) : null }));
   const primary = r.primary ? { jobName: r.primary.jobName, finding: cleanFinding(r.primary.finding) } : null;
-  return JSON.stringify({ schemaVersion: SCHEMA_VERSION, tool: { name: 'ci-first-aid', version }, mode: 'run', run: { ...r, jobs, primary } }, null, 2) + '\n';
+  return escapeJsonForTerminal(JSON.stringify({ schemaVersion: SCHEMA_VERSION, tool: { name: 'ci-first-aid', version }, mode: 'run', run: { ...r, jobs, primary } }, null, 2)) + '\n';
 }
