@@ -207,6 +207,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a detector.
 - Security problems in CIFirstAid itself: [SECURITY.md](SECURITY.md). Please do not open a public issue.
 - Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
+## Related
+
+The [Docs CI Kit](https://ko-fi.com/s/7df0997877?utm_source=cifirstaid&utm_medium=github&utm_campaign=kits-launch) (paid) is a set of
+ready-to-copy CI jobs that fail a pull request on broken links, malformed Markdown, an invalid OpenAPI description
+or a broken workflow file. GitHub Actions and GitLab CI.
+
 ## License
 
 MIT
